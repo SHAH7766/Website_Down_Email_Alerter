@@ -1,0 +1,260 @@
+{
+  "name": "Website Down Email)ALert",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -416,
+        -48
+      ],
+      "id": "2890e514-1691-4802-8a8d-f513a8cc510a",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://pro-connect-v6i2.vercel.app/",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -224,
+        -48
+      ],
+      "id": "b8c48c4f-e598-497d-8d60-8917c773d34c",
+      "name": "HTTP Request",
+      "retryOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json;\nconst Email= 'shahussainbadshah786@gmail.com'\nconst statusCode = input.statusCode ?? null;\nconst responseTime = input.responseTime ?? null; // in ms\nconst now = new Date().toISOString();\nconst SLOW_THRESHOLD = 3000; // 3 seconds\n\n// No response = down\nif (statusCode === null) {\n  return [{ json: { alert: true, status: 'DOWN', message: '🚨 No response (timeout/DNS failure)', responseTime, statusCode, timestamp: now }}];\n}\n// Server errors\nif (statusCode >= 500) {\n  return [{ json: { alert: true, status: 'CRITICAL', message: `🚨 Server error (${statusCode})`, responseTime, statusCode, timestamp: now }}];\n}\n// Client errors (404, 403, etc.)\nif (statusCode >= 400) {\n  return [{ json: { alert: true, status: 'WARNING', message: `⚠️ Client error (${statusCode})`, responseTime, statusCode, timestamp: now }}];\n}\n// SLOW LOADING (site is up, but too slow)\nif (responseTime && responseTime > SLOW_THRESHOLD) {\n  return [{ json: { alert: true, status: 'SLOW', message: `🐢 Slow response: ${responseTime}ms`, responseTime, statusCode,timestamp: now }}];\n}\n\n// All good\nreturn [{ json: { alert: false, status: 'HEALTHY', message: '✅ Site OK', responseTime,Email:Email, statusCode, timestamp: now }}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -32,
+        -32
+      ],
+      "id": "4a9cd57b-1ecc-4d1d-8727-ea502a9ef05b",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d0d81ca4-5db9-4f1d-ad6f-fbfa7dd188cd",
+              "leftValue": "={{ $json.alert }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        160,
+        -48
+      ],
+      "id": "1d2d6051-2b8b-4fb7-b302-4d2d44befb41",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an SRE assistant.\n\nAnalyze:\n\nStatus: {{ $json.status }}\nHTTP: {{ $json.statusCode }}\nResponse Time: {{ $json.responseTime }} ms\nMessage: {{ $json.message }}\n\nReturn ONLY a raw JSON object.\nDo NOT use markdown, code fences, or explanations.\n\nOutput:\n\n{\n  \"severity\":\"\",\n  \"subject\":\"\",\n  \"summary\":\"\",\n  \"causes\":[\"\",\"\",\"\"],\n  \"fixes\":[\"\",\"\",\"\"],\n  \"quickCheck\":\"\"\n}\n\nRules:\n- severity: CRITICAL, HIGH, MEDIUM, or LOW.\n- subject:\n  - If status is DOWN or severity is CRITICAL/HIGH → \"🚨 Website Down Alert\"\n  - If status is SLOW → \"⚠️ Website Performance Alert\"\n  - If status is WARNING → \"⚠️ Website Warning\"\n  - If status is HEALTHY → \"✅ Website Healthy\"\n- Summary: max 20 words.\n- Causes: exactly 3, max 8 words each.\n- Fixes: exactly 3, max 8 words each.\n- QuickCheck: max 10 words.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        400,
+        -128
+      ],
+      "id": "0a756c09-d477-4b4d-9220-f547d0824236",
+      "name": "AI Agent",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Code in JavaScript').item.json.Email }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.emailBody }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        944,
+        -80
+      ],
+      "id": "761dcc1b-5ae2-4080-b4b8-5a8d02d949a2",
+      "name": "Send a message",
+      "webhookId": "ab8e1f29-ff7a-41c0-b7d0-49d4da708178",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "duFXaz0Xy67Vq9z2",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ai = JSON.parse($json.output);\nconst monitor = $('Code in JavaScript').first().json;\n\n// Build optional sections\nlet causesSection = \"\";\nif (Array.isArray(ai.causes) && ai.causes.some(c => c && c !== \"N/A\")) {\n  causesSection = `\n    <h3>Likely Causes</h3>\n    <ol>\n      ${ai.causes\n        .filter(c => c && c !== \"N/A\")\n        .map(c => `<li>${c}</li>`)\n        .join(\"\")}\n    </ol>\n  `;\n}\n\nlet fixesSection = \"\";\nif (Array.isArray(ai.fixes) && ai.fixes.some(f => f && f !== \"N/A\")) {\n  fixesSection = `\n    <h3>Recommended Fixes</h3>\n    <ol>\n      ${ai.fixes\n        .filter(f => f && f !== \"N/A\")\n        .map(f => `<li>${f}</li>`)\n        .join(\"\")}\n    </ol>\n  `;\n}\n\nconst emailBody = `\n<h2>🚨 Website Monitoring Alert</h2>\n\n<p><strong>Severity:</strong> ${ai.severity}</p>\n\n<h3>Summary</h3>\n<p>${ai.summary}</p>\n\n${causesSection}\n\n${fixesSection}\n\n<p><strong>Quick Check:</strong> ${ai.quickCheck}</p>\n\n<hr>\n\n<h3>Monitoring Details</h3>\n\n<table border=\"1\" cellpadding=\"8\" cellspacing=\"0\" style=\"border-collapse:collapse;\">\n<tr><td><b>Status</b></td><td>${monitor.status}</td></tr>\n<tr><td><b>HTTP Code</b></td><td>${monitor.statusCode ?? \"N/A\"}</td></tr>\n<tr><td><b>Response Time</b></td><td>${monitor.responseTime ?? \"N/A\"} ms</td></tr>\n<tr><td><b>Message</b></td><td>${monitor.message}</td></tr>\n<tr><td><b>Timestamp</b></td><td>${monitor.timestamp}</td></tr>\n</table>\n`;\n\nreturn [{\n  json: {\n    subject: \"🚨 Website Down Alert\",\n    emailBody\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        736,
+        -48
+      ],
+      "id": "7333bd09-f75f-45ac-9fa1-3905df06104f",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "model": "llama-3.1-8b-instant",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        384,
+        80
+      ],
+      "id": "c0b4d064-83f1-4361-87a4-d79b80cb7340",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "DwoEyJ8CRGyXonr6",
+          "name": "Groq account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "1e96192c-e525-451e-938e-fc274929111c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f6993e357b822e66faa490e4ed88d40506a2394e9c4ff46057ced39aa0c085ec"
+  },
+  "nodeGroups": [],
+  "id": "FBvNiL7nYH17b6pH",
+  "tags": []
+}
